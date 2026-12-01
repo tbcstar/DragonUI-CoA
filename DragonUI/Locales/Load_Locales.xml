@@ -1,19 +1,9 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-	<!-- DragonUI Core Locales -->
-	<!-- English MUST load first (default locale) -->
+	<!-- DragonUI Core Locales（中文单套：只保留简体中文） -->
+	<!-- enUS.lua 是 AceLocale 的基准键集合（值即键），本身不显示给玩家； -->
+	<!-- 只要有一个键没有中文，它会作为回退值出现，方便定位漏翻的字符串。 -->
 	<Script file="enUS.lua"/>
-
-	<!-- Translations -->
-    <Script file="esES.lua"/>
-	<Script file="esMX.lua"/>
-	<Script file="ptBR.lua"/>
-	<Script file="deDE.lua"/>
-	<Script file="frFR.lua"/>
-	<Script file="ruRU.lua"/>
 	<Script file="zhCN.lua"/>
-	<Script file="zhCN_force.lua"/>
-	<Script file="zhTW.lua"/>
-	<Script file="koKR.lua"/>
 
 	<!-- Defines addon.GetActiveLocale, which config.lua calls from DragonUI.xml right after this -->
 	<Script file="locale_override.lua"/>

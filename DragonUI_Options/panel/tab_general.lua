@@ -442,41 +442,8 @@ local function BuildGeneralTab(scroll)
     -- ====================================================================
     local language = C:AddSection(scroll, LO["Language"])
 
-    C:AddDescription(language, LO["Choose the language used by the DragonUI interface."])
-
-    local localeNames = {
-        enUS = "English",
-        esES = "Spanish",
-        esMX = "Spanish (Mexico)",
-        ptBR = "Portuguese (Brazil)",
-        deDE = "German",
-        frFR = "French",
-        ruRU = "Russian",
-        zhCN = "Chinese (Simplified)",
-        zhTW = "Chinese (Traditional)",
-        koKR = "Korean",
-    }
-
-    local localeValues = { auto = LO["Follow the client language"] }
-    for code, name in pairs(localeNames) do
-        localeValues[code] = name
-    end
-
-    C:AddDropdown(language, {
-        label = LO["Language"],
-        desc  = LO["Choose the language used by the DragonUI interface."],
-        values = localeValues,
-        getFunc = function()
-            return addon.Reload.Get("locale", "global") or "auto"
-        end,
-        -- Strings are resolved when files load, so a language change is staged for a reload.
-        setFunc = function(value)
-            local saved = addon.db.global.locale
-            if value == (saved or "auto") then value = saved end
-            addon.Reload.Stage("locale", value, "global")
-        end,
-        width = 200,
-    })
+    -- 中文单套：语言下拉已移除，界面语言固定为简体中文（Locales\zhCN.lua）。
+    C:AddDescription(language, "界面语言固定为简体中文（zhCN），不随客户端语言变化。")
 
     local TextSystem = addon.TextSystem
     local localeUnits = TextSystem and TextSystem.GetLocaleUnitsLabel()
