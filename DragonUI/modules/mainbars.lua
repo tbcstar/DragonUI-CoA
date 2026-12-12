@@ -1163,6 +1163,16 @@ local function GetMainBarButtonCenterOffsetY()
 end
 
 function addon.UpdateOverlaySizes()
+    -- These containers anchor the secure action bars, so resizing them is a protected
+    -- operation: in combat the client blocks it and reports
+    -- "DragonUI_MainBar:SetSize()". Defer the whole pass until combat ends.
+    if InCombatLockdown() then
+        if addon.CombatQueue then
+            addon.CombatQueue:Add("mainbars_overlay_sizes", addon.UpdateOverlaySizes)
+        end
+        return
+    end
+
     local db = addon.db and addon.db.profile and addon.db.profile.mainbars
     if not db then return end
 
