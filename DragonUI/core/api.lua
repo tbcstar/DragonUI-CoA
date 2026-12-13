@@ -268,8 +268,10 @@ function addon.CreateUIFrame(width, height, frameName)
 
      frame:SetScript("OnDragStart", function(self, button)
          if not EditorActive() then return end
+         self.DragonUI_Dragging = true
          self.DragonUI_LayoutOffset = nil
-         self:StartMoving()
+         self:SetUserPlaced(true)
+        self:StartMoving()
         -- Ensure this frame is the selected one
         if addon.selectedEditorFrame ~= self then
             addon.SelectEditorFrame(self)
@@ -279,8 +281,10 @@ function addon.CreateUIFrame(width, height, frameName)
     end)
 
     frame:SetScript("OnDragStop", function(self)
-        if not EditorActive() then return end
+        if not self.DragonUI_Dragging then return end
         self:StopMovingOrSizing()
+        self.DragonUI_Dragging = nil
+        if not EditorActive() then return end
 
         -- AUTO-SAVE: Find this frame in EditableFrames and save position automatically
         for name, frameData in pairs(addon.EditableFrames) do
@@ -487,7 +491,12 @@ function addon.SaveUIFramePosition(frame, configPath1, configPath2)
         return
     end
 
-    local anchor, _, _, posX, posY = frame:GetPoint(1)
+    local anchor, relativeTo, relativePoint, posX, posY = frame:GetPoint(1)
+    if not anchor then return end
+    if (relativeTo == nil or relativeTo == UIParent) and relativePoint and relativePoint ~= anchor then
+        posX, posY = addon.GetAnchorOffset(frame, anchor, anchor)
+        if posX == nil then return end
+    end
 
     -- A module's automatic shift from the default spot (e.g. the pet bar stacked over stances) is not a move.
     local layoutOffset = frame.DragonUI_LayoutOffset
@@ -607,29 +616,6 @@ function addon.ApplyWidgetPositionFromDB(widgetKey, frame)
     frame:SetPoint(anchor, UIParent, anchor, posX, posY)
 end
 
--- True when the saved widgets.* position differs from the shipped default, i.e. the user
--- moved the frame. Modules that only follow a frame while it sits at its default spot
--- (raid frames, position protection) ask this instead of comparing anchors themselves.
-local function IsWidgetCustomPositioned(widgetKey)
-    if not widgetKey then return false end
-    local widgets = addon.db and addon.db.profile and addon.db.profile.widgets
-    local cfg = widgets and widgets[widgetKey]
-    if not cfg then return false end
-    if cfg.custom_position then return true end
-    -- Dual-bar aware default check, covers the BOTTOM-anchored widgets.
-    if addon.IsWidgetAtDefaultPosition and addon.IsWidgetAtDefaultPosition(widgetKey) then
-        return false
-    end
-    local def = addon.defaults and addon.defaults.profile and addon.defaults.profile.widgets
-        and addon.defaults.profile.widgets[widgetKey]
-    if not def then return true end
-    if (cfg.anchor or "CENTER") ~= (def.anchor or "CENTER") then return true end
-    if math.abs((cfg.posX or 0) - (def.posX or 0)) > 1 then return true end
-    if math.abs((cfg.posY or 0) - (def.posY or 0)) > 1 then return true end
-    return false
-end
-addon.IsWidgetCustomPositioned = IsWidgetCustomPositioned
-
 local function PointCoords(frame, point)
     local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
     if not (left and right and top and bottom) then return nil end
@@ -707,10 +693,19 @@ function addon:RegisterEditableFrame(frameInfo)
         name = frameInfo.name,                    -- "player", "minimap", "target"
         frame = frameInfo.frame,                  -- The auxiliary frame
         blizzardFrame = frameInfo.blizzardFrame,  -- Real Blizzard frame (optional)
+        -- Optional function returning {point, relativePoint, x, y} used to re-anchor
+        -- blizzardFrame onto the edit frame during position replay (restores 2.0 behavior).
+        blizzardFrameAnchor = frameInfo.blizzardFrameAnchor,
+        -- Optional flag: skip the generic ApplyWidgetPositionFromDB replay in
+        -- SyncAllEditableFramePositions. Use when onHide already applies the saved
+        -- position (e.g. minimap clamps offsets to screen bounds before SetPoint).
+        skipWidgetReplay = frameInfo.skipWidgetReplay,
         configPath = frameInfo.configPath,        -- {"widgets", "player"} or {"unitframe", "target"}
+        skipPositionProtection = frameInfo.skipPositionProtection, -- 跳过 SetPoint 位置保护（全局共享框专用）
         onShow = frameInfo.onShow,                -- Optional function when showing editor
         onHide = frameInfo.onHide,                -- Optional function when hiding editor
         onNudge = frameInfo.onNudge,               -- Optional function after arrow-key/typed coordinate edits
+        customPosition = frameInfo.customPosition, -- Optional function: 是否被用户移动过（非 widgets 路径用）
         showTest = frameInfo.showTest,            -- Function to show with fake data
         hideTest = frameInfo.hideTest,            -- Function to hide fake frame
         hasTarget = frameInfo.hasTarget,          -- Function to check if should be visible
@@ -722,7 +717,272 @@ function addon:RegisterEditableFrame(frameInfo)
     }
 
     self.EditableFrames[frameInfo.name] = frameData
+
+    -- 2.0 移植：自动安装位置保护（MoveAnything LockPoint 思路）。
+    -- 锁定态下任何外部 SetPoint 都会被拦截并同步恢复保存的位置，
+    -- 防止 Blizzard 在进入战斗/切图/进出战场副本时重置框架位置。
+    -- 个别 secure 框架（vehicle 等）可用 skipPositionProtection 跳过。
+    if not frameInfo.skipPositionProtection then
+        addon.InstallFramePositionProtection(frameData.frame, frameData.blizzardFrame)
+    end
 end
+
+-- ============================================================================
+-- POSITION PROTECTION SYSTEM (2.0 移植, MoveAnything LockPoint 思路)
+-- ============================================================================
+-- 参考 2.0 core/api.lua：hooks SetPoint on editable frames so Blizzard cannot
+-- override saved positions. 锁定时任何外部 SetPoint 被拦截并同步恢复，
+-- 无定时器、无竞态；战斗中经 CombatQueue 排队到 PLAYER_REGEN_ENABLED 后恢复。
+-- 3.x 适配：仅对"用户移动过"的 widgets 锁定，避免干扰模块自身动态布局。
+
+-- 判断 widgets 是否被用户移动过（决定是否启用位置保护）
+local function IsWidgetCustomPositioned(widgetKey)
+    if not widgetKey then return false end
+    local widgets = addon.db and addon.db.profile and addon.db.profile.widgets
+    local cfg = widgets and widgets[widgetKey]
+    if not cfg then return false end
+    -- 显式标记了自定义位置
+    if cfg.custom_position then return true end
+    -- 优先用 dual-bar 感知的默认位置判定（覆盖 BOTTOM 系 widgets）
+    if addon.IsWidgetAtDefaultPosition and addon.IsWidgetAtDefaultPosition(widgetKey) then
+        return false
+    end
+    -- 通用兜底：与 defaults.profile.widgets 逐字段比较
+    local def = addon.defaults and addon.defaults.profile and addon.defaults.profile.widgets
+                and addon.defaults.profile.widgets[widgetKey]
+    if not def then return true end
+    if (cfg.anchor or "CENTER") ~= (def.anchor or "CENTER") then return true end
+    if math.abs((cfg.posX or 0) - (def.posX or 0)) > 1 then return true end
+    if math.abs((cfg.posY or 0) - (def.posY or 0)) > 1 then return true end
+    return false
+end
+addon.IsWidgetCustomPositioned = IsWidgetCustomPositioned
+
+-- 某注册项是否需要位置保护：widgets 且被用户移动过，或注册项自带 customPosition 判定
+local function ShouldProtectFrame(frameData)
+    if not frameData or not frameData.frame then return false end
+    local cp = frameData.configPath
+    if cp and cp[1] == "widgets" then
+        return IsWidgetCustomPositioned(cp[2])
+    end
+    -- 非 widgets 路径（additional / configPath=nil）：由注册项自带判定（模块自己知道位置格式）
+    if frameData.customPosition then
+        return frameData.customPosition() == true
+    end
+    return false
+end
+
+-- 快照当前锚点（含全部点，恢复时完整重放，避免单锚丢失多锚布局）
+local function SnapshotPoints(frame)
+    local num = frame:GetNumPoints()
+    if not num or num < 1 then return nil end
+    local points = {}
+    for i = 1, num do
+        local point, relativeTo, relativePoint, x, y = frame:GetPoint(i)
+        points[i] = { point or "CENTER", relativeTo or UIParent, relativePoint or point or "CENTER", x or 0, y or 0 }
+    end
+    return points
+end
+
+-- 恢复锁定的位置快照（防递归 + 防无效引用）
+local function RestoreSnapshot(frame, saved)
+    if not saved or #saved < 1 then return end
+    frame._dragonui_applying = true
+    frame:ClearAllPoints()
+    local ok = pcall(function()
+        for _, p in ipairs(saved) do
+            frame:SetPoint(unpack(p))
+        end
+    end)
+    if not ok then
+        -- 相对引用已失效（如 Blizzard 框被销毁重建），退回 UIParent 居中
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    end
+    frame._dragonui_applying = nil
+end
+
+-- 安装 SetPoint 钩子（每个框架仅一次）
+function addon.InstallFramePositionProtection(frame, blizzardFrame)
+    if not frame then return end
+    if frame._dragonui_protected then return end
+    frame._dragonui_protected = true
+    frame._dragonui_locked = false
+    frame._dragonui_applying = false
+    frame._dragonui_savedPos = nil
+
+    -- 编辑框自身的 SetPoint 钩子
+    hooksecurefunc(frame, "SetPoint", function(self, ...)
+        if not self._dragonui_locked then return end
+        if self._dragonui_applying or (addon.EditorMode and addon.EditorMode:IsActive()) then return end
+        local saved = self._dragonui_savedPos
+        if not saved then return end
+
+        if InCombatLockdown() then
+            if addon.CombatQueue then
+                addon.CombatQueue:Add("posprotect_" .. tostring(self), function()
+                    if not self._dragonui_locked then return end
+                    RestoreSnapshot(self, self._dragonui_savedPos)
+                end)
+            end
+            return
+        end
+
+        RestoreSnapshot(self, saved)
+    end)
+
+    -- Blizzard 原生框的 SetPoint 钩子（可选）
+    if blizzardFrame and blizzardFrame ~= frame then
+        blizzardFrame._dragonui_protected = true
+        blizzardFrame._dragonui_locked = false
+        blizzardFrame._dragonui_applying = false
+        blizzardFrame._dragonui_savedPos = nil
+
+        -- 关闭 Blizzard 的框架位置管理器对该框的干预
+        if UIPARENT_MANAGED_FRAME_POSITIONS and blizzardFrame:GetName() then
+            if UIPARENT_MANAGED_FRAME_POSITIONS[blizzardFrame:GetName()] then
+                blizzardFrame.ignoreFramePositionManager = true
+            end
+        end
+
+        hooksecurefunc(blizzardFrame, "SetPoint", function(self, ...)
+            if not self._dragonui_locked then return end
+            if self._dragonui_applying then return end
+            local saved = self._dragonui_savedPos
+            if not saved then return end
+
+            if InCombatLockdown() then
+                if addon.CombatQueue then
+                    addon.CombatQueue:Add("posprotect_blizz_" .. tostring(self), function()
+                        if not self._dragonui_locked then return end
+                        RestoreSnapshot(self, self._dragonui_savedPos)
+                    end)
+                end
+                return
+            end
+
+            RestoreSnapshot(self, saved)
+        end)
+    end
+end
+
+-- 锁定单帧：快照当前锚点并锁定（此后外部 SetPoint 被拦截）
+function addon.LockUIFramePoint(frame)
+    if not frame or not frame._dragonui_protected then return end
+    local saved = SnapshotPoints(frame)
+    if saved then
+        frame._dragonui_savedPos = saved
+    end
+    frame._dragonui_locked = true
+end
+
+-- 解锁单帧：允许自由移动（编辑模式用）
+function addon.UnlockUIFramePoint(frame)
+    if not frame then return end
+    frame._dragonui_locked = false
+    frame._dragonui_savedPos = nil
+end
+
+-- 锁定所有被用户移动过的可编辑框架（3.x 适配：未移动的不锁）
+function addon.LockAllEditableFramePositions()
+    for name, frameData in pairs(addon.EditableFrames) do
+        if frameData.frame then
+            -- 补装：注册时 frame=nil 的注册项（petbar/extrabar 等锚框后创建），
+            -- 现在 frame 已存在则补装位置保护钩子。
+            -- skipPositionProtection 的注册项（全局共享框，如 GameTooltip）永不补装。
+            if not frameData.frame._dragonui_protected and not frameData.skipPositionProtection then
+                addon.InstallFramePositionProtection(frameData.frame, frameData.blizzardFrame)
+            end
+
+            if ShouldProtectFrame(frameData) then
+                addon.LockUIFramePoint(frameData.frame)
+                if frameData.blizzardFrame then
+                    addon.LockUIFramePoint(frameData.blizzardFrame)
+                end
+            end
+        end
+    end
+end
+
+-- 解锁全部可编辑框架（编辑模式）
+function addon.UnlockAllEditableFramePositions()
+    for name, frameData in pairs(addon.EditableFrames) do
+        if frameData.frame then
+            addon.UnlockUIFramePoint(frameData.frame)
+            if frameData.blizzardFrame then
+                addon.UnlockUIFramePoint(frameData.blizzardFrame)
+            end
+        end
+    end
+end
+
+-- 从数据库重放所有已保存位置并重新锁定（事件兜底）
+function addon.SyncAllEditableFramePositions()
+    -- 先解锁，允许重放 SetPoint 不被自身钩子拦截（LockAll 末尾重新锁定）
+    addon.UnlockAllEditableFramePositions()
+
+    for name, frameData in pairs(addon.EditableFrames) do
+        if frameData.frame then
+            -- 模块自身恢复逻辑（非 widgets 路径由 onHide 管理位置）
+            if frameData.onHide then
+                pcall(frameData.onHide)
+            end
+            -- widgets 集中式重放：仅对用户移动过的强制应用数据库位置。
+            -- skipWidgetReplay 的注册项（如 minimap）由 onHide 自行应用
+            -- 已 clamp 的位置，避免未 clamp 的原始值覆盖掉 onHide 的结果。
+            if frameData.configPath and frameData.configPath[1] == "widgets"
+               and frameData.configPath[2] and not frameData.skipWidgetReplay
+               and IsWidgetCustomPositioned(frameData.configPath[2]) then
+                addon.ApplyWidgetPositionFromDB(frameData.configPath[2], frameData.frame)
+            end
+
+            -- 恢复 2.0 行为：把 Blizzard 原生框重新锚回编辑框。
+            -- 2.0 的 SyncAll 在重放后会把 blizzardFrame（如 MinimapCluster）
+            -- 重新 SetPoint 到编辑框上；3.x 移植时丢失了这一步，
+            -- 导致 Blizzard 重排后 MinimapCluster/Minimap 脱离编辑框位置。
+            -- 位置已由 onHide（或上方重放）设置好，这里只负责把原生框锚回来。
+            if frameData.configPath and frameData.configPath[1] == "widgets"
+               and frameData.configPath[2] and IsWidgetCustomPositioned(frameData.configPath[2]) then
+                local bf = frameData.blizzardFrame
+                local anchorFn = frameData.blizzardFrameAnchor
+                if bf and bf ~= frameData.frame and anchorFn then
+                    local ok, point, relPoint, x, y = pcall(anchorFn)
+                    if ok and point then
+                        bf._dragonui_applying = true
+                        bf:ClearAllPoints()
+                        bf:SetPoint(point, frameData.frame, relPoint or point, x or 0, y or 0)
+                        bf._dragonui_applying = nil
+                    end
+                end
+            end
+        end
+    end
+
+    addon.LockAllEditableFramePositions()
+end
+
+-- 事件帧：Blizzard 重排 UI 的时机（切图/进出战场副本/进出战斗/载具/生死）后重放位置
+local posProtectEventFrame = CreateFrame("Frame")
+posProtectEventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+posProtectEventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+posProtectEventFrame:RegisterEvent("ZONE_CHANGED_INDOORS")
+posProtectEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+posProtectEventFrame:RegisterEvent("UNIT_ENTERING_VEHICLE")
+posProtectEventFrame:RegisterEvent("UNIT_EXITED_VEHICLE")
+posProtectEventFrame:RegisterEvent("PLAYER_DEAD")
+posProtectEventFrame:RegisterEvent("PLAYER_ALIVE")
+posProtectEventFrame:SetScript("OnEvent", function(self, event, ...)
+    -- 战斗中被重置的交给 PLAYER_REGEN_ENABLED 处理
+    if InCombatLockdown() and event ~= "PLAYER_REGEN_ENABLED" then return end
+    -- 编辑模式进行中不干预
+    if addon.EditorMode and addon.EditorMode.IsActive and addon.EditorMode:IsActive() then return end
+
+    -- 延迟一帧，等 Blizzard 完成其自身的布局重置
+    addon:After(0, function()
+        if InCombatLockdown() then return end
+        if addon.EditorMode and addon.EditorMode.IsActive and addon.EditorMode:IsActive() then return end
+        addon.SyncAllEditableFramePositions()
+    end)
+end)
 
 -- MODULE REGISTRY SYSTEM
 -- ============================================================================

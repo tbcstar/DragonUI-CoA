@@ -155,7 +155,8 @@ local function BuildQuesttrackerTab(scroll)
         desc = LO["Automatically accept high-risk quests when talking to NPCs."],
         getFunc = AQGet("autoHR"),
         setFunc = AQSet("autoHR"),
-    })
+    })
+
 end
 
 -- Register the tab

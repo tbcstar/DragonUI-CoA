@@ -58,6 +58,11 @@ local defaults = {
                 posX = 10,
                 posY = -200
             },
+            raid = {
+                anchor = "BOTTOMLEFT",
+                posX = 4,
+                posY = 195
+            },
             buffs = {
                 anchor = "TOPRIGHT",
                 posX = -270,
@@ -154,7 +159,8 @@ local defaults = {
                 anchor = "TOPLEFT",
                 posX = 187,
                 posY = -9
-            },
+            },
+
             tot = {
                 anchor = "CENTER",
                 posX = 0,
@@ -317,10 +323,7 @@ local defaults = {
                 show_time = true,
                 visibility = "combat",
             },
-        }
-            errormask = {
-                enabled = true, -- Suppress common spam error messages from the middle of the screen
-            },
+        },
         -- Quest Tracker
         questtracker = {
             anchor = "TOPRIGHT",
@@ -335,17 +338,7 @@ local defaults = {
             show_in_combat = false,
             hide_in_combat = false,
             visibility_logic = "and",
-        }
-            autoquest = {
-                enabled = true, -- Auto-accept and auto-complete quests
-                autoComplete = false,
-                autoAccept = false,
-                autoDaily = false,
-                autoFate = false,
-                autoRepeat = false,
-                autoHR = false,
-                overrideList = {}
-            },
+        },
         -- Loot Roll
         lootroll = {
             anchor = "BOTTOM",
@@ -984,7 +977,8 @@ local defaults = {
                     enable = true,        -- Incoming resurrect indicator
                     size = 14,
                 },
-            },
+            },
+
             tot = {
                 classcolor = false,
                 classPortrait = false, -- Show class icon instead of character portrait
@@ -1154,6 +1148,16 @@ local defaults = {
             questtracker = {
                 enabled = true -- Enable DragonUI quest tracker positioning and styling
             },
+            autoquest = {
+                enabled = true, -- Auto-accept and auto-complete quests
+                autoComplete = false,
+                autoAccept = false,
+                autoDaily = false,
+                autoFate = false,
+                autoRepeat = false,
+                autoHR = false,
+                overrideList = {}
+            },
             keypress = {
                 enabled = false -- Fire action-bar abilities on key down instead of key release (inspired by SnowfallKeyPress)
             },
@@ -1171,6 +1175,9 @@ local defaults = {
             },
             swingtimer = {
                 enabled = false, -- Main hand, off hand and ranged swing bars (settings in editor mode)
+            },
+            errormask = {
+                enabled = true, -- Suppress common spam error messages from the middle of the screen
             },
             darkmode = {
                 enabled = false, -- Apply darker tinted textures to UI chrome
@@ -1404,7 +1411,7 @@ local defaults = {
             },
             compactframes = {
                 enabled = true, -- Flat retail-style health bars on compact party/raid frames
-            }
+            },
             raidframes = {
                 enabled = true, -- Custom raid frames (replaces the compact raid frame system)
             },
@@ -1572,7 +1579,7 @@ local defaults = {
             dressupframe = {
                 enabled = true, -- Retail-style frame for the dressing room
                 backdrop = "wotlk", -- "wotlk" = race art with the dressing room's own lifts, "retail" = class art
-            }
+            },
             attackbar = {
                 enabled = false, -- Attack bar swing timer (opt-in module)
                 showMainHand = true,
@@ -1583,7 +1590,7 @@ local defaults = {
                 showInfo = true,
                 borderStyle = "standard", -- "standard", "thin", "none"
                 scale = 1.0,
-            }
+            },
             bbf = {
                 enabled = true, -- master switch; each feature below has its own toggle (all off by default)
                 party_castbar = {
@@ -1668,7 +1675,7 @@ local defaults = {
                     purge_highlight = true, -- highlight dispellable (Magic) buffs on enemies
                     purge_color = { r = 0.37, g = 0.98, b = 1.0 },
                 },
-            }
+            },
             deleteconfirm = {
                 enabled = true, -- Auto-fill DELETE confirmation for good (bind-on-pickup) items
             },

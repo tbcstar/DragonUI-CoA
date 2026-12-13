@@ -147,7 +147,7 @@ function UF.TargetStyle.Create(opts)
     -- ================================================================
 
     local function ApplyWidgetPosition()
-        if not Module.overlay then return end
+        if not Module.overlay or Module.overlay.DragonUI_Dragging then return end
         if InCombatLockdown() then
             if addon.CombatQueue then
                 addon.CombatQueue:Add(combatQueueKey, ApplyWidgetPosition)
@@ -193,7 +193,7 @@ function UF.TargetStyle.Create(opts)
             elapsed = elapsed + dt
 
             -- Re-apply often for a short window to win any delayed Blizzard reanchor.
-            if Module.configured then
+            if Module.configured and not (addon.EditorMode and addon.EditorMode:IsActive()) then
                 ApplyWidgetPosition()
             end
 
@@ -329,7 +329,7 @@ function UF.TargetStyle.Create(opts)
                 texture:SetDrawLayer("ARTWORK", 1)
             end
             local _, class = UnitClass(unitToken)
-            local color = class and UF.GetClassColor(class)
+            local color = UF.GetClassColor(class)
             if color then
                 texture:SetVertexColor(color.r, color.g, color.b, 1)
             else
@@ -1052,10 +1052,9 @@ function UF.TargetStyle.Create(opts)
     local function UpdateNameColor()
         if not NameText then return end
         local config = GetConfig()
-        if (config.classColorName or (addon.BBFGet and addon.BBFGet("names", "class_color")))
-           and UnitExists(unitToken) and UnitIsPlayer(unitToken) then
+        if (config.classColorName or (addon.BBFGet and addon.BBFGet("names", "class_color"))) and UnitExists(unitToken) and UnitIsPlayer(unitToken) then
             local _, class = UnitClass(unitToken)
-            local color = UF.GetClassColor(class)
+            local color = class and RAID_CLASS_COLORS[class]
             if color then
                 NameText:SetTextColor(color.r, color.g, color.b)
             end
@@ -1117,6 +1116,26 @@ function UF.TargetStyle.Create(opts)
         flash:ClearAllPoints()
         flash:SetPoint("BOTTOMLEFT", BlizzFrame, "BOTTOMLEFT", spot.x, spot.y)
         flash:SetSize(188, 67)
+    end
+
+    -- Apply class color to name text if enabled
+    local function UpdateNameColor()
+        if not NameText then return end
+        local config = GetConfig()
+        local wantClassColor = config.classColorName
+            or (addon.BBFGet and addon.BBFGet("names", "class_color"))
+        if wantClassColor and UnitExists(unitToken) and UnitIsPlayer(unitToken) then
+            local _, class = UnitClass(unitToken)
+            local color = UF.GetClassColor(class)
+            if color then
+                NameText:SetTextColor(color.r, color.g, color.b)
+            else
+                NameText:SetTextColor(1.0, 0.82, 0.0)
+            end
+        else
+            -- Restore default name color
+            NameText:SetTextColor(1.0, 0.82, 0.0)
+        end
     end
 
     -- ================================================================
@@ -1522,7 +1541,16 @@ function UF.TargetStyle.Create(opts)
                 end
 
                 -- ShowTest painted the player over a real unit; repaint it the way TargetFrame_Update would.
-                if NameText then NameText:SetText(GetUnitName(unitToken)) end
+                if NameText then
+                    local displayName = GetUnitName(unitToken)
+                    local nl = _G.pfCoA and _G.pfCoA.nativeLocale
+                    if nl and type(nl.unitChineseName) == "function" then
+                        displayName = nl.unitChineseName(unitToken, displayName) or displayName
+                    elseif _G.HM_pfQuest and type(_G.HM_pfQuest.UnitToCN) == "function" and not UnitIsPlayer(unitToken) then
+                        displayName = _G.HM_pfQuest:UnitToCN(displayName) or displayName
+                    end
+                    NameText:SetText(displayName)
+                end
                 if LevelText then
                     local level = UnitLevel(unitToken)
                     local known = level > 0 and not UnitIsCorpse(unitToken)
@@ -1732,7 +1760,8 @@ function UF.TargetStyle.Create(opts)
         -- Skip native spellbar: castbar.lua already hides it, fading it here undid that.
         local extraFrames, hoverFrames = {}, { BlizzFrame }
         if configKey == "target" then
-            if _G.TargetFrameToT then table.insert(extraFrames, _G.TargetFrameToT); table.insert(hoverFrames, _G.TargetFrameToT) end
+            local tot = addon.TargetOfTarget and addon.TargetOfTarget.frame or _G.TargetFrameToT
+            if tot then table.insert(extraFrames, tot); table.insert(hoverFrames, tot) end
         elseif configKey == "focus" then
             if _G.FocusFrameToT then table.insert(extraFrames, _G.FocusFrameToT); table.insert(hoverFrames, _G.FocusFrameToT) end
         end
