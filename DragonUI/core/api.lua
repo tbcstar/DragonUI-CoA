@@ -607,6 +607,29 @@ function addon.ApplyWidgetPositionFromDB(widgetKey, frame)
     frame:SetPoint(anchor, UIParent, anchor, posX, posY)
 end
 
+-- True when the saved widgets.* position differs from the shipped default, i.e. the user
+-- moved the frame. Modules that only follow a frame while it sits at its default spot
+-- (raid frames, position protection) ask this instead of comparing anchors themselves.
+local function IsWidgetCustomPositioned(widgetKey)
+    if not widgetKey then return false end
+    local widgets = addon.db and addon.db.profile and addon.db.profile.widgets
+    local cfg = widgets and widgets[widgetKey]
+    if not cfg then return false end
+    if cfg.custom_position then return true end
+    -- Dual-bar aware default check, covers the BOTTOM-anchored widgets.
+    if addon.IsWidgetAtDefaultPosition and addon.IsWidgetAtDefaultPosition(widgetKey) then
+        return false
+    end
+    local def = addon.defaults and addon.defaults.profile and addon.defaults.profile.widgets
+        and addon.defaults.profile.widgets[widgetKey]
+    if not def then return true end
+    if (cfg.anchor or "CENTER") ~= (def.anchor or "CENTER") then return true end
+    if math.abs((cfg.posX or 0) - (def.posX or 0)) > 1 then return true end
+    if math.abs((cfg.posY or 0) - (def.posY or 0)) > 1 then return true end
+    return false
+end
+addon.IsWidgetCustomPositioned = IsWidgetCustomPositioned
+
 local function PointCoords(frame, point)
     local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
     if not (left and right and top and bottom) then return nil end

@@ -329,7 +329,7 @@ function UF.TargetStyle.Create(opts)
                 texture:SetDrawLayer("ARTWORK", 1)
             end
             local _, class = UnitClass(unitToken)
-            local color = RAID_CLASS_COLORS[class]
+            local color = class and UF.GetClassColor(class)
             if color then
                 texture:SetVertexColor(color.r, color.g, color.b, 1)
             else
@@ -1039,6 +1039,12 @@ function UF.TargetStyle.Create(opts)
         end
 
         PaintNameBackground(r, g, b, isTapDenied)
+        if not isTapDenied and addon.BBFGet and addon.BBFGet("names", "name_bg_class_color") then
+            local classColor = UF.GetUnitClassColor(unitToken)
+            if classColor then
+                NameBackground:SetVertexColor(classColor.r, classColor.g, classColor.b)
+            end
+        end
         NameBackground:Show()
     end
 
@@ -1046,9 +1052,10 @@ function UF.TargetStyle.Create(opts)
     local function UpdateNameColor()
         if not NameText then return end
         local config = GetConfig()
-        if config.classColorName and UnitExists(unitToken) and UnitIsPlayer(unitToken) then
+        if (config.classColorName or (addon.BBFGet and addon.BBFGet("names", "class_color")))
+           and UnitExists(unitToken) and UnitIsPlayer(unitToken) then
             local _, class = UnitClass(unitToken)
-            local color = class and RAID_CLASS_COLORS[class]
+            local color = UF.GetClassColor(class)
             if color then
                 NameText:SetTextColor(color.r, color.g, color.b)
             end
@@ -1437,7 +1444,7 @@ function UF.TargetStyle.Create(opts)
                             tex:SetTexture(
                                 BarPrefix() .. "Health-Status")
                             local _, cls = UnitClass("player")
-                            local clr = RAID_CLASS_COLORS[cls]
+                            local clr = UF.GetClassColor(cls)
                             if clr then
                                 tex:SetVertexColor(
                                     clr.r, clr.g, clr.b, 1)

@@ -89,6 +89,36 @@ end
 
 addon.GetCustomAuraSizes = GetCustomAuraSizes
 
+-- Frame Enhancements (modules.bbf.auras): own-aura scale and "only my debuffs".
+local function GetBBFAuraConfig(frame)
+    local cfg = addon.BBFGetSection and addon.BBFGetSection("auras")
+    if not cfg or cfg.enabled ~= true then
+        return nil
+    end
+    local key = (frame == FocusFrame) and "focus" or "target"
+    if cfg[key] == false then
+        return nil
+    end
+    return cfg
+end
+
+local function GetBBFOwnAuraScale(frame)
+    local cfg = GetBBFAuraConfig(frame)
+    local scale = cfg and tonumber(cfg.own_scale) or 1
+    if scale < 0.5 then scale = 0.5 elseif scale > 2.5 then scale = 2.5 end
+    return scale
+end
+
+local function ShouldFilterOwnDebuffs(frame)
+    local cfg = GetBBFAuraConfig(frame)
+    return cfg and cfg.only_mine == true and frame.unit
+        and UnitCanAttack("player", frame.unit) and true or false
+end
+
+local function IsBBFAuraLayoutActive(frame)
+    return ShouldFilterOwnDebuffs(frame) or GetBBFOwnAuraScale(frame) ~= 1
+end
+
 local function GetAuraCountsAndSizes(frame)
     local selfName = frame and frame.GetName and frame:GetName()
     local unit = frame and frame.unit
@@ -116,14 +146,17 @@ local function GetAuraCountsAndSizes(frame)
         end
     end
 
+    -- Same skip-hidden rule as buffs: "only my debuffs" hides inner slots.
     for i = 1, MAX_TARGET_DEBUFFS do
         local debuff = _G[selfName .. "Debuff" .. i]
-        if not debuff or not debuff:IsShown() then
+        if not debuff then
             break
         end
-        numDebuffs = i
-        local caster = select(8, UnitDebuff(unit, i))
-        largeDebuffList[i] = caster and PLAYER_CAST_UNITS[caster] or false
+        if debuff:IsShown() then
+            numDebuffs = i
+            local caster = select(8, UnitDebuff(unit, i))
+            largeDebuffList[i] = caster and PLAYER_CAST_UNITS[caster] or false
+        end
     end
 
     return numBuffs, numDebuffs, largeBuffList, largeDebuffList
@@ -200,7 +233,8 @@ local function UpdateBuffAnchorDetached(self, buffName, index, numDebuffs, ancho
         return
     end
 
-    if index == 1 then
+    -- anchorIndex 0 = first visible aura (slot 1 may be hidden by a filter)
+    if anchorIndex == 0 then
         if UnitIsFriend("player", self.unit) or numDebuffs == 0 then
             buff:SetPoint(point .. "LEFT", self, relativePoint .. "LEFT", AURA_START_X, startY)
         else
@@ -245,7 +279,8 @@ local function UpdateDebuffAnchorDetached(self, debuffName, index, numBuffs, anc
         return
     end
 
-    if index == 1 then
+    -- anchorIndex 0 = first visible aura (slot 1 may be hidden by a filter)
+    if anchorIndex == 0 then
         if isFriend and numBuffs > 0 then
             debuff:SetPoint(point .. "LEFT", self.buffs, relativePoint .. "LEFT", 0, -offsetY)
         else
@@ -275,6 +310,22 @@ local function UpdateDebuffAnchorDetached(self, debuffName, index, numBuffs, anc
     end
 end
 
+-- Buff name prefixes that identify Ascension's "Keeper's" scroll buffs.
+-- Matched in both locales: zhCN returns the localized name from UnitBuff,
+-- enUS the English one. Lua 5.1 strings are byte-based, so #/strsub on the
+-- UTF-8 Chinese prefixes is still correct.
+local KEEPERS_AURA_PREFIXES = { "Keeper's", "守护者的卷轴", "守护者卷轴" }
+local function IsKeepersAuraName(name)
+    if not name then return false end
+    for i = 1, #KEEPERS_AURA_PREFIXES do
+        local prefix = KEEPERS_AURA_PREFIXES[i]
+        if strsub(name, 1, #prefix) == prefix then
+            return true
+        end
+    end
+    return false
+end
+
 -- Hide target buffs whose name starts with "Keeper's" when the option is enabled.
 -- After hiding, re-anchors the remaining visible buffs so they reflow into the gap left by
 -- the hidden one (Blizzard anchors them sequentially to the previous slot, so hiding an
@@ -301,7 +352,7 @@ local function FilterKeepersAuras(frame)
         if not buff then break end
         if buff:IsShown() then
             local name = UnitBuff(unit, i)
-            if name and strsub(name, 1, 8) == "Keeper's" then
+            if IsKeepersAuraName(name) then
                 buff:Hide()
                 hasHidden = true
             end
@@ -314,7 +365,7 @@ local function FilterKeepersAuras(frame)
     -- If a custom/detached layout is active, it already reflows via its own hook; skip here.
     local detached = ShouldUseDetachedAuraLayout(frame)
     local buffSize, debuffSize = GetCustomAuraSizes()
-    if detached or buffSize then
+    if detached or buffSize or IsBBFAuraLayoutActive(frame) then
         return
     end
 
@@ -357,6 +408,28 @@ local function HideAuraButtons(prefix, count)
     end
 end
 
+-- Frame Enhancements: on enemies, hide debuffs not cast by the player/pet/vehicle.
+-- Slots keep their aura index (tooltips use GetID), the layout below reflows the gaps.
+local function FilterOwnDebuffs(frame)
+    if not frame or not frame.unit or not UnitExists(frame.unit) then
+        return
+    end
+    if not ShouldFilterOwnDebuffs(frame) then
+        return
+    end
+    local selfName = frame:GetName()
+    for i = 1, MAX_TARGET_DEBUFFS do
+        local debuff = _G[selfName .. "Debuff" .. i]
+        if not debuff then break end
+        if debuff:IsShown() then
+            local caster = select(8, UnitDebuff(frame.unit, i))
+            if not (caster and PLAYER_CAST_UNITS[caster]) then
+                debuff:Hide()
+            end
+        end
+    end
+end
+
 local function ApplyDragonAuraLayout(frame)
     if not frame or not frame.unit or not UnitExists(frame.unit) then
         return
@@ -385,20 +458,31 @@ local function ApplyDragonAuraLayout(frame)
 
     local detached = ShouldUseDetachedAuraLayout(frame)
     -- Blizzard's 2 short rows are a FrameXML local; the ToT at retail's spot leaves room for a third.
-    local shortRows = not detached and not frame.buffsOnTop and frame.totFrame and frame.totFrame:IsShown()
-        and 3 or nil
+    local customToT = frame == TargetFrame and addon.TargetOfTarget and addon.TargetOfTarget.frame
+    local companion = customToT or frame.totFrame
+    local haveToT = not detached and companion and companion:IsShown() and not companion.DragonUI_SuppressAlpha
+    local shortRows = haveToT and not frame.buffsOnTop and 3 or nil
     local buffSize, debuffSize = GetCustomAuraSizes()
-    local blizzardSpacing = not detached and not buffSize
+    local blizzardSpacing = not detached and not buffSize and not IsBBFAuraLayoutActive(frame)
     -- With Blizzard's spacing only a third row beside the lowered ToT differs from Blizzard's own pass.
-    if blizzardSpacing and not hiding and (not shortRows or (frame.auraRows or 0) <= 2) then
+    if not customToT and blizzardSpacing and not hiding and (not shortRows or (frame.auraRows or 0) <= 2) then
         return
     end
     buffSize = buffSize or SMALL_AURA_SIZE
     debuffSize = debuffSize or SMALL_AURA_SIZE
     local largeDelta = LARGE_AURA_SIZE - SMALL_AURA_SIZE
+    local ownScale = GetBBFOwnAuraScale(frame)
 
     local numBuffs, numDebuffs, largeBuffList, largeDebuffList = GetAuraCountsAndSizes(frame)
     if numBuffs == 0 and numDebuffs == 0 and not hiding then
+        -- Everything filtered out: drop the stale rows so the spellbar moves back up.
+        if IsBBFAuraLayoutActive(frame) then
+            frame.auraRows = 0
+            frame.spellbarAnchor = nil
+            if frame.spellbar and _G.Target_Spellbar_AdjustPosition then
+                _G.Target_Spellbar_AdjustPosition(frame.spellbar)
+            end
+        end
         return
     end
 
@@ -407,7 +491,6 @@ local function ApplyDragonAuraLayout(frame)
     frame.spellbarAnchor = nil
 
     -- Attached mode mirrors Blizzard: shrink rows beside a visible ToT, expand back after NUM_TOT_AURA_ROWS.
-    local haveToT = not detached and frame.totFrame and frame.totFrame:IsShown()
     local totRowWidth = frame.TOT_AURA_ROW_WIDTH or 101
     local chromeGap = not blizzardSpacing and addon.GetAuraChromeGap
     local buffGap = chromeGap and chromeGap(buffSize + largeDelta) or 0
@@ -415,18 +498,25 @@ local function ApplyDragonAuraLayout(frame)
     local debuffOffsetX = (detached and 3 or 4) + debuffGap
 
     local totRows = shortRows or _G.NUM_TOT_AURA_ROWS or 2
+    local buffLarge = math.floor((buffSize + largeDelta) * ownScale + 0.5)
+    local debuffLarge = math.floor((debuffSize + largeDelta) * ownScale + 0.5)
+
     local maxRowWidth = (haveToT and totRowWidth) or DEFAULT_AURA_ROW_WIDTH
     UpdateAuraPositionsDetached(frame, frameName .. "Buff", numBuffs, numDebuffs, largeBuffList,
-        UpdateBuffAnchorDetached, maxRowWidth, 3 + buffGap, mirrorAurasVertically, buffSize, buffSize + largeDelta,
+        UpdateBuffAnchorDetached, maxRowWidth, 3 + buffGap, mirrorAurasVertically, buffSize, buffLarge,
         buffGap, totRows)
     maxRowWidth = (haveToT and frame.auraRows < totRows and totRowWidth) or DEFAULT_AURA_ROW_WIDTH
     UpdateAuraPositionsDetached(frame, frameName .. "Debuff", numDebuffs, numBuffs, largeDebuffList,
-        UpdateDebuffAnchorDetached, maxRowWidth, debuffOffsetX, mirrorAurasVertically, debuffSize, debuffSize + largeDelta,
+        UpdateDebuffAnchorDetached, maxRowWidth, debuffOffsetX, mirrorAurasVertically, debuffSize, debuffLarge,
         debuffGap, totRows)
 
     if frame.spellbar and _G.Target_Spellbar_AdjustPosition then
         _G.Target_Spellbar_AdjustPosition(frame.spellbar)
     end
+end
+
+function addon.RelayoutTargetAurasForToT()
+    ApplyDragonAuraLayout(TargetFrame)
 end
 
 -- Re-runs the full Blizzard update chain (layout -> our hook -> spellbar -> castbar) after config changes.
@@ -452,6 +542,7 @@ local function InstallDetachedAuraLayoutHook()
 
     -- Filter first so hidden auras don't participate in layout.
     hooksecurefunc("TargetFrame_UpdateAuras", FilterKeepersAuras)
+    hooksecurefunc("TargetFrame_UpdateAuras", FilterOwnDebuffs)
     hooksecurefunc("TargetFrame_UpdateAuras", ApplyDragonAuraLayout)
 
     _G.DragonUI_DetachedAuraLayoutHooked = true
