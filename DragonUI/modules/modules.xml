@@ -1,6 +1,7 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
     <!-- Conflict Detection module (loaded early) -->
     <Script file="compatibility.lua"/>
+    <Script file="errormask.lua"/>
 
     <!-- Actionbar modules -->
     <Script file="noop.lua"/>
@@ -9,6 +10,7 @@
     <Script file="cooldowns.lua"/>
     <Script file="auracooldowns.lua"/>
     <Script file="mainbars.lua"/>
+    <Script file="Attackbar.lua"/>
 
     <!-- Action Bar Sub-modules (stance, vehicle, petbar, multicast) -->
     <Include file="actionbars\actionbars.xml"/>
@@ -37,6 +39,7 @@
     <Script file="minimap_decorations.lua"/>
     <Script file="minimap_ping.lua"/>
     <Script file="objectivetracker.lua"/>
+    <Script file="autoquest.lua"/>
     <Script file="lootroll.lua"/>
 
     <!-- Blizzard loot window skin (the paginated LootFrame, not the roll popup above) -->
@@ -47,6 +50,7 @@
 
     <!-- Cast Bar module -->
     <Script file="castbar.lua"/>
+    <Include file="bbf\bbf.xml"/>
     <Script file="gcd.lua"/>
 
     <!-- Game Menu module -->
@@ -61,6 +65,7 @@
 
     <!-- Player Primary Stat movability widget -->
     <Script file="player_primary_stat.lua"/>
+    <Include file="raidframes\raidframes.xml"/>
 
     <Script file="compactframes.lua"/>
 
@@ -190,4 +195,7 @@
     <!-- Addon Manager module -->
     <Script file="addonmanager_icons.lua"/>
     <Script file="addonmanager.lua"/>
+
+    <!-- Auto-fill DELETE confirmation for good items -->
+    <Script file="deleteconfirm.lua"/>
 </Ui>

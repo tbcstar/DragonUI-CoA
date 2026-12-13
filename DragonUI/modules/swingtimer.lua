@@ -478,6 +478,7 @@ end
 -- =============================================================================
 
 function addon.ApplySwingTimerSystem()
+    if addon:IsModuleEnabled("attackbar") then return end
     if #bars == 0 then
         for _, def in ipairs(BARS) do
             local bar = CreateBar(def)

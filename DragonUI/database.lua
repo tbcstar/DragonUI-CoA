@@ -154,7 +154,7 @@ local defaults = {
                 anchor = "TOPLEFT",
                 posX = 187,
                 posY = -9
-            },
+            },
             tot = {
                 anchor = "CENTER",
                 posX = 0,
@@ -317,7 +317,10 @@ local defaults = {
                 show_time = true,
                 visibility = "combat",
             },
-        },
+        }
+            errormask = {
+                enabled = true, -- Suppress common spam error messages from the middle of the screen
+            },
         -- Quest Tracker
         questtracker = {
             anchor = "TOPRIGHT",
@@ -332,7 +335,17 @@ local defaults = {
             show_in_combat = false,
             hide_in_combat = false,
             visibility_logic = "and",
-        },
+        }
+            autoquest = {
+                enabled = true, -- Auto-accept and auto-complete quests
+                autoComplete = false,
+                autoAccept = false,
+                autoDaily = false,
+                autoFate = false,
+                autoRepeat = false,
+                autoHR = false,
+                overrideList = {}
+            },
         -- Loot Roll
         lootroll = {
             anchor = "BOTTOM",
@@ -934,6 +947,44 @@ local defaults = {
                 show_in_combat = false,
                 visibility_logic = "and",
             },
+            -- Raid frames: DragonUI custom implementation, fully replacing
+            -- the client's compact raid frame system. ElvUI-style layout.
+            raid = {
+                enabled = true,
+                smartVisibility = "auto", -- "auto" | "always" | "never"
+                minRaidMembers = 6,       -- auto mode: show when raid >= this many
+                -- Frame geometry (ElvUI raid defaults)
+                frameWidth = 76,
+                frameHeight = 28,
+                powerBarHeight = 6,       -- thin bottom power strip
+                orientation = "vertical", -- members inside a group: "vertical" | "horizontal"
+                spacingX = 2,             -- space between members (horizontal)
+                spacingY = 3,             -- space between members (vertical)
+                groupSpacing = 4,         -- space between group columns
+                -- Display options
+                classcolor = true,        -- class-colored health bars
+                healthText = false,       -- show health percentage text
+                showPower = true,         -- show the power/mana strip
+                readyCheck = true,        -- show ready check icons
+                showGroupTitles = true,   -- show group number labels above each group
+                rangeFade = true,         -- dim frames of members out of range (28 yards)
+                rangeFadeAlpha = 0.6,     -- opacity while faded
+                -- Elements
+                raidDebuffs = {
+                    enable = true,        -- Boss debuff filter icons (ElvUI list)
+                    size = 26,
+                    xOffset = -4,         -- from the button's RIGHT edge
+                    yOffset = 8,          -- from the button's RIGHT (vertical)
+                },
+                raidIcon = {
+                    enable = true,        -- Raid target markers (star/skull/...)
+                    size = 14,
+                },
+                resurrectIcon = {
+                    enable = true,        -- Incoming resurrect indicator
+                    size = 14,
+                },
+            },
             tot = {
                 classcolor = false,
                 classPortrait = false, -- Show class icon instead of character portrait
@@ -1136,6 +1187,9 @@ local defaults = {
                 healthTextFormat = "percent", -- "none" | "percent" | "value" | "valuePercent" (value then percent)
                 healthTextPosition = "afterName", -- "afterName" (the name truncates first) | "barRight" | "barCenter" | "barSplit"; a name inside the bar forces "afterName"
                 healthNumberFontSize = 2, -- Scale 1-10, font px of health text drawn inside the bar
+                targetZoomEnabled = true, -- Selected target gets extra nameplate width/height
+                targetZoomWidth = 10, -- Extra width in pixels for the target plate
+                targetZoomHeight = 2, -- Extra height in pixels for the target plate
                 nameOverlayHealthBar = false, -- anchor name/level/percent/elite icon centered on the health bar instead of above it
                 nameOverlayOffsetY = 0, -- vertical (Y) offset applied when nameOverlayHealthBar is enabled
                 nameRowPaddingX = 0, -- horizontal inset (left & right) applied to name/level/percent row; does not affect the elite icon
@@ -1350,6 +1404,9 @@ local defaults = {
             },
             compactframes = {
                 enabled = true, -- Flat retail-style health bars on compact party/raid frames
+            }
+            raidframes = {
+                enabled = true, -- Custom raid frames (replaces the compact raid frame system)
             },
             itemlevel = {
                 enabled = true, -- Show item level on gear icons
@@ -1515,6 +1572,105 @@ local defaults = {
             dressupframe = {
                 enabled = true, -- Retail-style frame for the dressing room
                 backdrop = "wotlk", -- "wotlk" = race art with the dressing room's own lifts, "retail" = class art
+            }
+            attackbar = {
+                enabled = false, -- Attack bar swing timer (opt-in module)
+                showMainHand = true,
+                showOffHand = true,
+                showRanged = true,
+                showEnemy = true,
+                showTimer = true,
+                showInfo = true,
+                borderStyle = "standard", -- "standard", "thin", "none"
+                scale = 1.0,
+            }
+            bbf = {
+                enabled = true, -- master switch; each feature below has its own toggle (all off by default)
+                party_castbar = {
+                    enabled = false, -- cast bars beside party1-4
+                    width = 100,
+                    height = 10,
+                    x = 46,  -- offset from the party frame's BOTTOMLEFT
+                    y = 2,
+                    show_icon = true,
+                    show_timer = true,
+                },
+                pet_castbar = {
+                    enabled = false, -- cast bar under the pet frame
+                    width = 90,
+                    height = 9,
+                    x = 42,  -- offset from the pet frame's BOTTOMLEFT
+                    y = 2,
+                    show_icon = true,
+                    show_timer = true,
+                },
+                cast_target = {
+                    enabled = false, -- show who a target/focus cast is aimed at (UnitName(unit.."target"))
+                    target = true,
+                    focus = true,
+                },
+                interrupt = {
+                    enabled = false, -- tint target/focus cast bars by your interrupt cooldown
+                    spells = "", -- comma-separated spell names or IDs; empty = common interrupts you know
+                    show_icon = true, -- interrupt spell icon + cooldown beside the cast bar
+                    cd_color = { r = 1.0, g = 0.25, b = 0.25 }, -- interrupt on cooldown for the whole cast
+                    delayed_color = { r = 1.0, g = 0.48, b = 0.96 }, -- comes off cooldown before the cast ends
+                },
+                combat = {
+                    enabled = false, -- sword icon beside the frame while the unit is in combat
+                    player = false,
+                    target = true,
+                    focus = true,
+                    size = 24,
+                    x = 0,
+                    y = 0,
+                },
+                portrait_cc = {
+                    enabled = false, -- crowd control / immunity icon over the portrait
+                    target = true,
+                    focus = true,
+                    party = true,
+                    immunities = true,
+                    extra = "", -- extra spell IDs (comma-separated) treated as crowd control
+                },
+                stealth = {
+                    enabled = false, -- glow around the player frame while stealthed
+                    color = { r = 0.35, g = 0.6, b = 1.0 },
+                },
+                quest = {
+                    enabled = false, -- "!" beside target/focus when the mob is a quest objective
+                    target = true,
+                    focus = true,
+                },
+                names = {
+                    class_color = false, -- class-colored names on player/target/focus/party
+                    remove_realm = true, -- strip "-Realm" from cross-realm names
+                    name_bg_class_color = false, -- target/focus name banner in class color
+                },
+                smooth = {
+                    health = false, -- animate health bar changes
+                    power = false, -- animate power bar changes
+                },
+                hide = {
+                    group_indicator = false,
+                    level = false,
+                    pvp_icon = false,
+                    hit_indicator = false,
+                    leader_icon = false,
+                    rest_icon = false,
+                },
+                auras = {
+                    enabled = false, -- target/focus aura tweaks (layout lives in unitframes/target.lua)
+                    target = true,
+                    focus = true,
+                    own_scale = 1.2, -- size multiplier for auras you cast
+                    only_mine = false, -- on enemies, only show debuffs you cast
+                    purge_highlight = true, -- highlight dispellable (Magic) buffs on enemies
+                    purge_color = { r = 0.37, g = 0.98, b = 1.0 },
+                },
+            }
+            deleteconfirm = {
+                enabled = true, -- Auto-fill DELETE confirmation for good (bind-on-pickup) items
             },
         },
 

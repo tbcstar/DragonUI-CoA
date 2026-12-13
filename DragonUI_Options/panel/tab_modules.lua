@@ -168,6 +168,11 @@ local function BuildModulesTab(scroll)
     })
 
     ModuleToggle(uiSection, {
+        label = LO["Delete Confirm"],
+        desc = LO["Auto-fill the DELETE confirmation text for good (bind-on-pickup) items."],
+        moduleName = "deleteconfirm",
+    })
+    ModuleToggle(uiSection, {
         label = LO["Cooldown Timers"],
         desc = LO["Show cooldown timers on action buttons."],
         moduleName = "cooldowns",

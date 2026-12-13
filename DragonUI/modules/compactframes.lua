@@ -36,7 +36,7 @@ end
 -- ============================================================================
 
 local function IsModuleEnabled()
-    return addon:IsModuleEnabled("compactframes")
+    return addon:IsModuleEnabled("compactframes") and not addon:IsModuleEnabled("raidframes")
 end
 
 -- ============================================================================

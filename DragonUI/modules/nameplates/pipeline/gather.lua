@@ -108,7 +108,8 @@ end
 
 local function BuildLayoutSignature(plateData)
     local isPlayer = NP.gather.IsPlayerPlate(plateData) and "p" or "n"
-    return tostring(NP.module._cfgRev or 0) .. ":" .. isPlayer
+    local zoom = (NP.targetzoom and NP.targetzoom.IsTargetZoomed(plateData)) and "1" or "0"
+    return tostring(NP.module._cfgRev or 0) .. ":" .. isPlayer .. ":" .. zoom
 end
 
 local function ComputeTotemIconOnlyActive(plateData)
@@ -982,6 +983,9 @@ function NP.gather.SyncName(plateData, unit)
     if plateData._nameTextR ~= r or plateData._nameTextG ~= g or plateData._nameTextB ~= b then
         plateData._nameTextR, plateData._nameTextG, plateData._nameTextB = r, g, b
         plateData.minaName:SetTextColor(r, g, b)
+    end
+    if not NP.gather.IsPlayerPlate(plateData) and NP.translate then
+        displayName = NP.translate.TranslateDisplayName(displayName)
     end
     if plateData._nameTextLast ~= displayName then
         plateData._nameTextLast = displayName

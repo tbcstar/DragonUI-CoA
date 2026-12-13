@@ -5,6 +5,7 @@
     <Script file="core\config.lua"/>
     <Script file="core\state.lua"/>
     <Script file="core\unitcache.lua"/>
+    <Script file="core\npc_translate.lua"/>
     <Script file="pipeline\native_style.lua"/>
     <Script file="pipeline\discovery.lua"/>
     <Script file="pipeline\identity.lua"/>
@@ -16,6 +17,7 @@
     <Script file="pipeline\layout.lua"/>
     <Script file="pipeline\gather.lua"/>
     <Script file="features\clickbox.lua"/>
+    <Script file="features\targetzoom.lua"/>
     <Script file="features\raid_marker.lua"/>
     <Script file="features\combo.lua"/>
     <Script file="features\elite.lua"/>

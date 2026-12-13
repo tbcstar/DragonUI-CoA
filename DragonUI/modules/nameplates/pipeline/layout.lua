@@ -1159,6 +1159,10 @@ function NP.layout.LayoutMinaStack(plateData)
     if not border or not hp or not po then return end
 
     local visW, barH = NP.config.GetBarRefSize()
+    if NP.targetzoom then
+        local zoomW, zoomH = NP.targetzoom.GetExtraSize(plateData)
+        visW, barH = visW + zoomW, barH + zoomH
+    end
     local ox, oy = NP.config.GetStackOffset()
     local visualRoot = plateData.visualRoot or plateData.plate
     local plate = plateData.plate

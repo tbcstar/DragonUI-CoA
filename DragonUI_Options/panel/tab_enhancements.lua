@@ -42,6 +42,28 @@ local function BuildEnhancementsTab(scroll)
     C:AddSpacer(scroll)
 
     -- ====================================================================
+    -- ERROR MASK (ported from 2.0)
+    -- ====================================================================
+    local errorSection = C:AddSection(scroll, LO["Error Mask"])
+
+    C:AddDescription(errorSection, LO["Blocks the Red Error spam from the middle of your screen, such as 'You are too far away!'."])
+
+    C:AddToggle(errorSection, {
+        label = LO["Enable Error Mask"],
+        desc = LO["Suppress common spam errors from the middle of your screen."],
+        getFunc = function() return IsEnabled("errormask") end,
+        setFunc = function(val)
+            EnsureModuleTable("errormask").enabled = val
+            if val then
+                if addon.ApplyErrorMask then addon.ApplyErrorMask() end
+            else
+                if addon.RestoreErrorMask then addon.RestoreErrorMask() end
+            end
+        end,
+        requiresReload = true,
+    })
+
+    -- ====================================================================
     -- DARK MODE
     -- ====================================================================
     local darkSection = C:AddSection(scroll, LO["Dark Mode"])

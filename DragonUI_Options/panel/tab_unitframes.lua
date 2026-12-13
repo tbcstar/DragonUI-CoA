@@ -222,6 +222,7 @@ local subTabs = {
     { key = "tot",     label = LO["ToT / ToF"] },
     { key = "party",   label = LO["Party"] },
     { key = "boss",    label = LO["Boss"] },
+    { key = "raid", label = LO["Raid Frames"] },
 }
 
 -- Search navigation sub-tab setter.
@@ -1010,6 +1011,290 @@ end
 -- SUB-TAB DISPATCH
 -- ============================================================================
 
+local function BuildRaidSection(scroll)
+    -- Sliders must NOT rebuild the panel (SelectTab) or the drag is
+    -- interrupted after every step; only apply the change live.
+    local refreshRaid = function()
+        local frames = addon.RaidFramesFrames
+        if frames then
+            if frames.Layout then frames.Layout() end
+            if frames.UpdateVisibility then frames.UpdateVisibility() end
+            if frames.UpdateAll then frames.UpdateAll() end
+        end
+    end
+
+    -- Toggles/dropdowns that change disabled states rebuild the panel once.
+    local refreshRaidAndRebuild = function()
+        refreshRaid()
+        if Panel and Panel.SelectTab then
+            Panel:SelectTab("unitframes")
+        end
+    end
+
+    local s = C:AddSection(scroll, LO["Raid Frames"])
+
+    -- ---- Module master switch ----
+    C:AddToggle(s, {
+        label = LO["Enable Raid Frames"],
+        desc = LO["Master switch for the DragonUI raid frames module."],
+        dbPath = "modules.raidframes.enabled",
+        callback = function()
+            if addon.RefreshRaidFramesSystem then addon.RefreshRaidFramesSystem() end
+            refreshRaidAndRebuild()
+        end,
+    })
+
+    local moduleEnabled = function()
+        return C:GetDBValue("modules.raidframes.enabled") ~= false
+    end
+
+    -- ---- Visibility ----
+    C:AddHeading(s, LO["Smart Visibility"])
+
+    C:AddDropdown(s, {
+        label = LO["Smart Visibility"],
+        desc = LO["When to show the raid frames. Auto: show when in a raid with enough members or inside a raid instance."],
+        dbPath = "unitframe.raid.smartVisibility",
+        values = {
+            auto   = LO["Auto"],
+            always = LO["Always"],
+            never  = LO["Never"],
+        },
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaidAndRebuild,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Minimum Raid Members"],
+        desc = LO["Auto mode: show raid frames when the raid has at least this many members."],
+        dbPath = "unitframe.raid.minRaidMembers",
+        min = 2, max = 40, step = 1,
+        width = 200,
+        disabled = function()
+            return not moduleEnabled() or C:GetDBValue("unitframe.raid.smartVisibility") ~= "auto"
+        end,
+        callback = refreshRaid,
+    })
+
+    -- ---- Frame geometry ----
+    C:AddHeading(s, LO["Frame Geometry"])
+
+    C:AddSlider(s, {
+        label = LO["Frame Width"],
+        dbPath = "unitframe.raid.frameWidth",
+        min = 40, max = 140, step = 1,
+        width = 200,
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Frame Height"],
+        dbPath = "unitframe.raid.frameHeight",
+        min = 15, max = 70, step = 1,
+        width = 200,
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Power Bar Height"],
+        dbPath = "unitframe.raid.powerBarHeight",
+        min = 2, max = 20, step = 1,
+        width = 200,
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddDropdown(s, {
+        label = LO["Orientation"],
+        desc = LO["How members inside a group are arranged."],
+        dbPath = "unitframe.raid.orientation",
+        values = {
+            vertical   = LO["Vertical"],
+            horizontal = LO["Horizontal"],
+        },
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Spacing X"],
+        dbPath = "unitframe.raid.spacingX",
+        min = 0, max = 40, step = 1,
+        width = 200,
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Spacing Y"],
+        dbPath = "unitframe.raid.spacingY",
+        min = 0, max = 40, step = 1,
+        width = 200,
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Group Spacing"],
+        dbPath = "unitframe.raid.groupSpacing",
+        min = 0, max = 60, step = 1,
+        width = 200,
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    -- ---- Display ----
+    C:AddHeading(s, LO["Display"])
+
+    C:AddToggle(s, {
+        label = LO["Class Color Health"],
+        dbPath = "unitframe.raid.classcolor",
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddToggle(s, {
+        label = LO["Show Health Text"],
+        desc = LO["Show health percentage text on the frames."],
+        dbPath = "unitframe.raid.healthText",
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddToggle(s, {
+        label = LO["Show Power Bar"],
+        desc = LO["Show the power/mana bar under the health bar."],
+        dbPath = "unitframe.raid.showPower",
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddToggle(s, {
+        label = LO["Show Ready Check Icons"],
+        dbPath = "unitframe.raid.readyCheck",
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddToggle(s, {
+        label = LO["Show Group Titles"],
+        desc = LO["Show the group number label above each raid group."],
+        dbPath = "unitframe.raid.showGroupTitles",
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddToggle(s, {
+        label = LO["Fade Out-of-Range Members"],
+        desc = LO["Fade raid member frames when they are out of range (28 yards)."],
+        dbPath = "unitframe.raid.rangeFade",
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaid,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Faded Opacity"],
+        desc = LO["Opacity of raid frames whose member is out of range."],
+        dbPath = "unitframe.raid.rangeFadeAlpha",
+        min = 0.05, max = 1, step = 0.05,
+        width = 200,
+        disabled = function()
+            return not moduleEnabled() or C:GetDBValue("unitframe.raid.rangeFade") == false
+        end,
+        callback = refreshRaid,
+    })
+
+    -- ---- Raid debuffs (boss debuff filter icons) ----
+    C:AddHeading(s, LO["Raid Debuffs"])
+    C:AddDescription(s, LO["Boss debuff icons (Naxxramas / Ulduar / Trial of the Crusader / Icecrown Citadel / Ruby Sanctum)."])
+
+    C:AddToggle(s, {
+        label = LO["Enable Raid Debuffs"],
+        dbPath = "unitframe.raid.raidDebuffs.enable",
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaidAndRebuild,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Icon Size"],
+        dbPath = "unitframe.raid.raidDebuffs.size",
+        min = 12, max = 60, step = 1,
+        width = 200,
+        disabled = function()
+            return not moduleEnabled() or not C:GetDBValue("unitframe.raid.raidDebuffs.enable")
+        end,
+        callback = refreshRaid,
+    })
+
+    C:AddSlider(s, {
+        label = LO["X Offset"],
+        dbPath = "unitframe.raid.raidDebuffs.xOffset",
+        min = -100, max = 100, step = 1,
+        width = 200,
+        disabled = function()
+            return not moduleEnabled() or not C:GetDBValue("unitframe.raid.raidDebuffs.enable")
+        end,
+        callback = refreshRaid,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Y Offset"],
+        dbPath = "unitframe.raid.raidDebuffs.yOffset",
+        min = -100, max = 100, step = 1,
+        width = 200,
+        disabled = function()
+            return not moduleEnabled() or not C:GetDBValue("unitframe.raid.raidDebuffs.enable")
+        end,
+        callback = refreshRaid,
+    })
+
+    -- ---- Raid target icons ----
+    C:AddHeading(s, LO["Raid Target Icons"])
+    C:AddDescription(s, LO["Show the raid target marker (star, circle, skull, ...) on each frame."])
+
+    C:AddToggle(s, {
+        label = LO["Show Raid Target Icons"],
+        dbPath = "unitframe.raid.raidIcon.enable",
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaidAndRebuild,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Icon Size"],
+        dbPath = "unitframe.raid.raidIcon.size",
+        min = 12, max = 48, step = 1,
+        width = 200,
+        disabled = function()
+            return not moduleEnabled() or not C:GetDBValue("unitframe.raid.raidIcon.enable")
+        end,
+        callback = refreshRaid,
+    })
+
+    -- ---- Resurrect indicator ----
+    C:AddHeading(s, LO["Resurrect Indicator"])
+    C:AddDescription(s, LO["Shows when someone is casting a resurrection spell on a dead member. Tracked locally (this client has no UnitHasIncomingResurrection API)."])
+
+    C:AddToggle(s, {
+        label = LO["Show Resurrect Indicator"],
+        dbPath = "unitframe.raid.resurrectIcon.enable",
+        disabled = function() return not moduleEnabled() end,
+        callback = refreshRaidAndRebuild,
+    })
+
+    C:AddSlider(s, {
+        label = LO["Icon Size"],
+        dbPath = "unitframe.raid.resurrectIcon.size",
+        min = 12, max = 48, step = 1,
+        width = 200,
+        disabled = function()
+            return not moduleEnabled() or not C:GetDBValue("unitframe.raid.resurrectIcon.enable")
+        end,
+        callback = refreshRaid,
+    })
+end
+
 local subTabBuilders = {
     player = BuildPlayerSection,
     target = BuildTargetSection,
@@ -1017,6 +1302,7 @@ local subTabBuilders = {
     pet    = BuildPetSection,
     tot    = BuildToTSection,
     party  = BuildPartySection,
+    raid = BuildRaidSection,
     boss   = BuildBossSection,
 }
 

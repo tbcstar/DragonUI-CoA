@@ -89,6 +89,73 @@ local function BuildQuesttrackerTab(scroll)
             end
         end,
     })
+
+    -- ====================================================================
+    -- AUTO QUEST (ported from 2.0)
+    -- ====================================================================
+    C:AddSpacer(scroll)
+    local aqSection = C:AddSection(scroll, LO["Auto Quest"])
+
+    C:AddDescription(aqSection, LO["Automatically complete quests when talking to NPCs. Use /aq for fine-grained control over auto-accept, daily, fate, and repeatable quests."])
+
+    local function AQGet(field)
+        return function()
+            local m = addon.db.profile.modules
+            return m and m.autoquest and m.autoquest[field] == true
+        end
+    end
+
+    local function AQSet(field)
+        return function(val)
+            local m = C:EnsureModuleTable("autoquest")
+            m[field] = val
+            if val then
+                m.enabled = true
+            end
+        end
+    end
+
+    C:AddToggle(aqSection, {
+        label = LO["Auto-Complete Quests"],
+        desc = LO["Automatically turn in completed quests and claim rewards when talking to quest NPCs. Also auto-completes quests from the progress window."],
+        getFunc = AQGet("autoComplete"),
+        setFunc = AQSet("autoComplete"),
+    })
+
+    C:AddToggle(aqSection, {
+        label = LO["Auto-Accept All Quests"],
+        desc = LO["Automatically accept all quests when talking to NPCs."],
+        getFunc = AQGet("autoAccept"),
+        setFunc = AQSet("autoAccept"),
+    })
+
+    C:AddToggle(aqSection, {
+        label = LO["Auto-Accept Daily Quests"],
+        desc = LO["Automatically accept daily quests when talking to NPCs."],
+        getFunc = AQGet("autoDaily"),
+        setFunc = AQSet("autoDaily"),
+    })
+
+    C:AddToggle(aqSection, {
+        label = LO["Auto-Accept Repeatable Quests"],
+        desc = LO["Automatically accept repeatable quests when talking to NPCs."],
+        getFunc = AQGet("autoRepeat"),
+        setFunc = AQSet("autoRepeat"),
+    })
+
+    C:AddToggle(aqSection, {
+        label = LO["Auto-Accept Fate Quests"],
+        desc = LO["Automatically accept fate quests when talking to NPCs."],
+        getFunc = AQGet("autoFate"),
+        setFunc = AQSet("autoFate"),
+    })
+
+    C:AddToggle(aqSection, {
+        label = LO["Auto-Accept High-Risk Quests"],
+        desc = LO["Automatically accept high-risk quests when talking to NPCs."],
+        getFunc = AQGet("autoHR"),
+        setFunc = AQSet("autoHR"),
+    })
 end
 
 -- Register the tab
